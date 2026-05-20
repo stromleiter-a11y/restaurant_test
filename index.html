@@ -526,10 +526,10 @@
 
       <!-- Brand -->
       <div class="sm:col-span-1">
-        <img src="brand_assets/Logo.png"
+        <img src="logo_only.png"
              alt="Il Giardino Da Peppino"
-             class="h-16 w-auto object-contain mb-4 brightness-0 invert opacity-90"
-             width="160" height="64"
+             class="h-24 w-auto object-contain mb-4"
+             width="96" height="96"
              loading="lazy" />
         <p class="font-serif italic text-cream/70 text-sm leading-relaxed">
           Ein Stück Italien – herzlich, authentisch, unvergessslich.
@@ -707,23 +707,41 @@
             <div>
               <label for="res-date" class="block font-sans font-semibold text-brown text-sm mb-1.5">Datum <span class="text-italian-red" aria-label="Pflichtfeld">*</span></label>
               <input type="date" id="res-date" name="date" required
+                onchange="fetchBookedSlots(this.value)"
                 class="w-full bg-white border border-sand/60 rounded-lg px-4 py-3 font-sans text-brown text-sm focus:outline-none focus:border-gold focus:ring-1 focus:ring-gold transition-colors duration-200" />
             </div>
             <div>
-              <label for="res-time" class="block font-sans font-semibold text-brown text-sm mb-1.5">Uhrzeit <span class="text-italian-red" aria-label="Pflichtfeld">*</span></label>
+              <label for="res-time" class="block font-sans font-semibold text-brown text-sm mb-1.5">
+                Uhrzeit <span class="text-italian-red" aria-label="Pflichtfeld">*</span>
+                <span id="res-time-loading" class="hidden ml-1 text-xs text-brown/50 font-normal italic">lädt …</span>
+              </label>
               <select id="res-time" name="time" required
-                class="w-full bg-white border border-sand/60 rounded-lg px-4 py-3 font-sans text-brown text-sm focus:outline-none focus:border-gold focus:ring-1 focus:ring-gold transition-colors duration-200 cursor-pointer">
-                <option value="" disabled selected>Bitte wählen</option>
+                class="w-full bg-white border border-sand/60 rounded-lg px-4 py-3 font-sans text-brown text-sm focus:outline-none focus:border-gold focus:ring-1 focus:ring-gold transition-colors duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                <option value="" disabled selected>Erst Datum wählen</option>
                 <optgroup label="Mittagsservice">
-                  <option>11:30</option><option>12:00</option><option>12:30</option>
-                  <option>13:00</option><option>13:30</option><option>14:00</option>
+                  <option value="11:30">11:30</option>
+                  <option value="12:00">12:00</option>
+                  <option value="12:30">12:30</option>
+                  <option value="13:00">13:00</option>
+                  <option value="13:30">13:30</option>
+                  <option value="14:00">14:00</option>
                 </optgroup>
                 <optgroup label="Abendservice">
-                  <option>17:30</option><option>18:00</option><option>18:30</option>
-                  <option>19:00</option><option>19:30</option><option>20:00</option>
-                  <option>20:30</option><option>21:00</option><option>21:30</option>
+                  <option value="17:30">17:30</option>
+                  <option value="18:00">18:00</option>
+                  <option value="18:30">18:30</option>
+                  <option value="19:00">19:00</option>
+                  <option value="19:30">19:30</option>
+                  <option value="20:00">20:00</option>
+                  <option value="20:30">20:30</option>
+                  <option value="21:00">21:00</option>
+                  <option value="21:30">21:30</option>
                 </optgroup>
               </select>
+              <!-- legend -->
+              <p id="res-time-hint" class="hidden mt-1.5 text-xs text-brown/50 font-sans">
+                <span class="inline-block w-2 h-2 rounded-sm bg-sand/70 mr-1" aria-hidden="true"></span>Grau = bereits belegt
+              </p>
             </div>
           </div>
 
@@ -833,6 +851,67 @@
       header.classList.toggle('shadow-warm-lg', window.scrollY > 10);
     }, { passive: true });
 
+    // ── Booking API config ───────────────────────────────────
+    // Replace this URL with your Google Apps Script Web App URL once set up.
+    // Leave as empty string to skip fetching (all slots shown as available).
+    const BOOKING_API_URL = '';
+
+    // All possible time slots (must match the <option value="..."> values above)
+    const ALL_SLOTS = [
+      '11:30','12:00','12:30','13:00','13:30','14:00',
+      '17:30','18:00','18:30','19:00','19:30','20:00','20:30','21:00','21:30'
+    ];
+
+    async function fetchBookedSlots(date) {
+      const timeSelect  = document.getElementById('res-time');
+      const loadingEl   = document.getElementById('res-time-loading');
+      const hintEl      = document.getElementById('res-time-hint');
+
+      // Reset all options first
+      timeSelect.value = '';
+      ALL_SLOTS.forEach(slot => {
+        const opt = timeSelect.querySelector(`option[value="${slot}"]`);
+        if (opt) { opt.disabled = false; opt.textContent = slot; opt.style.color = ''; }
+      });
+
+      if (!BOOKING_API_URL) {
+        // No API configured – enable all slots, update placeholder
+        timeSelect.querySelector('option[value=""]').textContent = 'Bitte wählen';
+        hintEl.classList.add('hidden');
+        return;
+      }
+
+      // Show loading state
+      loadingEl.classList.remove('hidden');
+      timeSelect.disabled = true;
+      timeSelect.querySelector('option[value=""]').textContent = 'Lädt …';
+
+      try {
+        const res  = await fetch(`${BOOKING_API_URL}?date=${date}`);
+        const data = await res.json();                // expects { bookedSlots: ["18:00", "19:30", ...] }
+        const booked = Array.isArray(data.bookedSlots) ? data.bookedSlots : [];
+
+        booked.forEach(slot => {
+          const opt = timeSelect.querySelector(`option[value="${slot}"]`);
+          if (opt) {
+            opt.disabled    = true;
+            opt.textContent = `${slot} – belegt`;
+            opt.style.color = '#9CA3AF';             // muted grey
+          }
+        });
+
+        timeSelect.querySelector('option[value=""]').textContent = 'Bitte wählen';
+        hintEl.classList.toggle('hidden', booked.length === 0);
+      } catch (_) {
+        // Network error – silently show all slots rather than blocking the user
+        timeSelect.querySelector('option[value=""]').textContent = 'Bitte wählen';
+        hintEl.classList.add('hidden');
+      } finally {
+        timeSelect.disabled = false;
+        loadingEl.classList.add('hidden');
+      }
+    }
+
     // ── Modal helpers ────────────────────────────────────────
     function openModal(id) {
       const el = document.getElementById(id);
@@ -859,8 +938,18 @@
       document.getElementById('reservation-form').classList.remove('hidden');
       document.getElementById('reservation-success').classList.add('hidden');
       document.getElementById('res-error').classList.add('hidden');
-      // Set min date to today
-      document.getElementById('res-date').min = new Date().toISOString().split('T')[0];
+      // Set min date to today and reset time select
+      const dateEl = document.getElementById('res-date');
+      dateEl.min   = new Date().toISOString().split('T')[0];
+      dateEl.value = '';
+      const timeEl = document.getElementById('res-time');
+      timeEl.value = '';
+      timeEl.querySelector('option[value=""]').textContent = 'Erst Datum wählen';
+      ALL_SLOTS.forEach(slot => {
+        const opt = timeEl.querySelector(`option[value="${slot}"]`);
+        if (opt) { opt.disabled = false; opt.textContent = slot; opt.style.color = ''; }
+      });
+      document.getElementById('res-time-hint').classList.add('hidden');
       openModal('reservation-modal');
     }
     function closeReservation() { closeModal('reservation-modal'); }
